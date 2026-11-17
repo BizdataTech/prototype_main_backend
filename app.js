@@ -20,9 +20,10 @@ import path from "path";
 
 const app = express();
 const allowedURLs = [
+  "https://fortuneae.com",
+  "https://www.fortuneae.com",
   "https://prototype-main-frontend.vercel.app",
   "http://localhost:3000",
-  "http://127.0.0.1",
 ];
 
 // Support Chrome Private Network Access preflight
