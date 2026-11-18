@@ -9,16 +9,14 @@ const authenticateAdmin = (req, res, next) => {
         ? req.headers.authorization.split(" ")[1]
         : null);
     if (!token) {
-      // In local development or when cookie is not passed across ports
-      return next();
+      return res.status(401).json({ message: "Admin authentication required" });
     }
     let payload = verifyAdminToken(token);
     req.adminId = payload.adminId;
 
     next();
   } catch (error) {
-    // If token verification fails, allow fallback for dev or return 401
-    return next();
+    return res.status(401).json({ message: "Invalid or expired admin session" });
   }
 };
 

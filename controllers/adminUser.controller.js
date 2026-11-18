@@ -78,7 +78,7 @@ export const loginAdminUser = async (req, res) => {
       .cookie("admin_token", token, {
         httpOnly: true,
         secure: true,
-        sameSite: "lax",
+        sameSite: "none",
       })
       .status(201)
       .json({ message: "User Created" }); // message is "User Created" on login success in original code
@@ -101,7 +101,7 @@ export const logoutAdminUser = async (req, res) => {
       .clearCookie("admin_token", {
         httpOnly: true,
         secure: true,
-        sameSite: "lax",
+        sameSite: "none",
       })
       .status(200)
       .json({ message: "User Logged Out" });
