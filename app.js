@@ -14,6 +14,7 @@ import homeSectionRouter from "./routers/home.sections.routes.js";
 import variantRouter from "./routers/variant.router.js";
 import wishlistRouter from "./routers/wishlistRouter.js";
 import orderRouter from "./routers/orderRouter.js";
+import chatbotRouter from "./routers/chatbot.router.js";
 import path from "path";
 
 
@@ -78,6 +79,7 @@ app.use("/api", variantRouter);
 app.use("/api", cartRouter);
 app.use("/api", wishlistRouter);
 app.use("/api", orderRouter);
+app.use("/api", chatbotRouter);
 app.use("/api", brandRouter);
 app.use("/api", blockRouter);
 app.use("/api", homeSectionRouter);

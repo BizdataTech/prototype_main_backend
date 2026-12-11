@@ -5,7 +5,7 @@ import Product from '../models/product.model.js';
 import User from '../models/userModel.js';
 import { sendOrderEmail } from '../utils/sendEmail.js';
 import { sendOrderSMS } from '../utils/sendSMS.js';
-import { sendOrderWhatsApp } from '../utils/sendWhatsApp.js';
+import { sendCustomerOrderWhatsApp, sendOrderWhatsApp } from '../utils/sendWhatsApp.js';
 
 export const createOrder = async (req, res) => {
   try {
@@ -81,6 +81,9 @@ export const createOrder = async (req, res) => {
     sendOrderWhatsApp(savedOrder, notificationItems, customerUser).catch((err) =>
       console.error('[WhatsApp] Order notification failed:', err.message)
     );
+    sendCustomerOrderWhatsApp(savedOrder, customerUser).catch((err) =>
+      console.error('[WhatsApp] Customer confirmation failed:', err.message)
+    );
 
     res.status(201).json({ success: true, order: savedOrder });
   } catch (error) {
@@ -146,7 +149,7 @@ export const populateOrder = async (order) => {
 export const getOrderById = async (req, res) => {
   try {
     const { id } = req.params;
-    const order = await Order.findById(id);
+    const order = await Order.findOne({ _id: id, userId: req.user._id });
     
     if (!order) {
       return res.status(404).json({ success: false, message: 'Order not found' });
@@ -160,10 +163,31 @@ export const getOrderById = async (req, res) => {
   }
 };
 
+export const getAdminOrderById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const order = await Order.findById(id);
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    const populated = await populateOrder(order);
+    return res.status(200).json({ success: true, order: populated });
+  } catch (error) {
+    console.error('Error fetching admin order:', error);
+    return res.status(500).json({ success: false, message: 'Server Error' });
+  }
+};
+
 export const getUserOrders = async (req, res) => {
   try {
     const { userId } = req.params;
-    const rawOrders = await Order.find({ userId }).sort({ createdAt: -1 });
+    if (String(userId) !== String(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+
+    const rawOrders = await Order.find({ userId: req.user._id }).sort({ createdAt: -1 });
     const orders = await Promise.all(rawOrders.map(o => populateOrder(o)));
     
     res.status(200).json({ success: true, orders });

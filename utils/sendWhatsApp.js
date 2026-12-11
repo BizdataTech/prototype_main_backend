@@ -1,6 +1,139 @@
 import axios from "axios";
 import twilio from "twilio";
 
+const getWhatsAppCloudApiConfig = () => {
+  const accessToken = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+  const apiVersion = process.env.WHATSAPP_CLOUD_API_VERSION?.trim();
+
+  if (!accessToken || !phoneNumberId || !apiVersion) {
+    return null;
+  }
+
+  return { accessToken, phoneNumberId, apiVersion };
+};
+
+const normalizeWhatsAppPhone = (phone) => {
+  let recipient = String(phone || "").replace(/\D/g, "");
+  if (recipient.startsWith("00")) {
+    recipient = recipient.slice(2);
+  } else if (recipient.length === 10) {
+    recipient = `91${recipient}`;
+  }
+
+  return recipient.length >= 8 && recipient.length <= 15 ? recipient : "";
+};
+
+const sendWhatsAppCloudTemplate = async ({
+  config,
+  recipient,
+  templateName,
+  templateLanguage,
+  parameters,
+  orderId,
+  notificationType,
+}) => {
+  const payload = {
+    messaging_product: "whatsapp",
+    to: recipient,
+    type: "template",
+    template: {
+      name: templateName,
+      language: { code: templateLanguage },
+      components: [
+        {
+          type: "body",
+          parameters: parameters.map((text) => ({ type: "text", text: String(text) })),
+        },
+      ],
+    },
+  };
+
+  try {
+    const response = await axios.post(
+      `https://graph.facebook.com/${config.apiVersion}/${encodeURIComponent(config.phoneNumberId)}/messages`,
+      payload,
+      {
+        headers: {
+          Authorization: `Bearer ${config.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        timeout: 10000,
+      },
+    );
+
+    const messageId = response.data?.messages?.[0]?.id;
+    if (messageId) {
+      console.log(
+        `[WhatsApp Cloud API] ${notificationType} sent for order ${orderId}; message ID: ${messageId}`,
+      );
+    } else {
+      console.warn(
+        `[WhatsApp Cloud API] Request accepted without a message ID for order ${orderId}.`,
+      );
+    }
+  } catch (error) {
+    const detail = error.response?.data?.error?.message || error.message;
+    throw new Error(
+      `[WhatsApp Cloud API] ${notificationType} failed for order ${orderId}: ${detail}`,
+    );
+  }
+};
+
+/**
+ * Sends an approved WhatsApp order-confirmation template to the customer.
+ * The template must have three body parameters: customer name, order ID, and amount.
+ */
+export const sendCustomerOrderWhatsApp = async (order, customerUser = null) => {
+  const config = getWhatsAppCloudApiConfig();
+
+  if (!config) {
+    console.warn(
+      "[WhatsApp Cloud API] Missing WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, or WHATSAPP_CLOUD_API_VERSION; skipping customer order message.",
+    );
+    return;
+  }
+
+  const address = order.shippingAddress || {};
+  const savedAddress = customerUser?.addresses?.find((item) => item.isDefault)
+    || customerUser?.addresses?.[0];
+  const customerPhone =
+    address.phone ||
+    address.alternatePhone ||
+    savedAddress?.phone ||
+    "";
+  const recipient = normalizeWhatsAppPhone(customerPhone);
+  if (!recipient) {
+    console.warn(
+      `[WhatsApp Cloud API] No valid customer phone number for order ${order._id}; skipping customer order message.`,
+    );
+    return;
+  }
+
+  const customerName =
+    address.name ||
+    `${address.firstName || ""} ${address.lastName || ""}`.trim() ||
+    customerUser?.username ||
+    "Customer";
+  const orderId =
+    order.orderId || String(order._id).slice(-8).toUpperCase();
+  const amount = Number(order.totalAmount || 0).toFixed(2);
+  const templateName =
+    process.env.WHATSAPP_ORDER_TEMPLATE_NAME?.trim() || "order_confirmation";
+  const templateLanguage =
+    process.env.WHATSAPP_ORDER_TEMPLATE_LANGUAGE?.trim() || "en";
+
+  await sendWhatsAppCloudTemplate({
+    config,
+    recipient,
+    templateName,
+    templateLanguage,
+    parameters: [customerName, orderId, amount],
+    orderId,
+    notificationType: "Customer order confirmation",
+  });
+};
+
 /**
  * Sends an order notification WhatsApp message to all configured Admin numbers.
  * Supports both CallMeBot (free) and Twilio WhatsApp.
@@ -66,6 +199,36 @@ export const sendOrderWhatsApp = async (order, items, customerUser = null) => {
       timeStyle: "short",
     },
   );
+  const cloudApiConfig = getWhatsAppCloudApiConfig();
+  const orderAmount = Number(order.totalAmount || 0).toFixed(2);
+
+  if (cloudApiConfig) {
+    const templateName =
+      process.env.WHATSAPP_ADMIN_TEMPLATE_NAME?.trim() || "new_order_alert";
+    const templateLanguage =
+      process.env.WHATSAPP_ADMIN_TEMPLATE_LANGUAGE?.trim() || "en";
+
+    for (const phone of adminPhones) {
+      const recipient = normalizeWhatsAppPhone(phone);
+      if (!recipient) {
+        console.warn(
+          "[WhatsApp Cloud API] Invalid admin phone number in NOTIFY_PHONE_WHATSAPP; skipping that recipient.",
+        );
+        continue;
+      }
+
+      await sendWhatsAppCloudTemplate({
+        config: cloudApiConfig,
+        recipient,
+        templateName,
+        templateLanguage,
+        parameters: [customerName, orderShortId, orderAmount],
+        orderId: orderShortId,
+        notificationType: "Admin new-order alert",
+      });
+    }
+    return;
+  }
 
   const itemsList = items
     .map(
