@@ -10,8 +10,14 @@ import {
   getAddresses,
   addAddress,
   deleteAddress,
+  forgotPassword,
+  resetPassword,
 } from "../controllers/userController.js";
 import verifyUser from "../middlewares/authentication2.js";
+import {
+  forgotPasswordLimiter,
+  resetPasswordLimiter,
+} from "../middlewares/rateLimit.js";
 
 const router = express.Router();
 
@@ -19,6 +25,12 @@ router.get("/auth/verify/me", verifyUser, verifyState);
 router.post("/auth/register", signup);
 router.post("/auth/sign-in", signinUser);
 router.post("/auth/logout", logoutUser);
+router.post("/auth/forgot-password", forgotPasswordLimiter, forgotPassword);
+router.post(
+  "/auth/reset-password/:token",
+  resetPasswordLimiter,
+  resetPassword,
+);
 
 // Profile and Account management routes
 router.put("/auth/profile", verifyUser, updateProfile);

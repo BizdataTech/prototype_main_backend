@@ -3,6 +3,8 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import getToken from "../utils/getToken.js";
 import verifyPassword from "../utils/verifyPassword.js";
+import crypto from "crypto";
+import sendPasswordResetEmail from "../utils/sendPasswordResetEmail.js";
 
 /**
  * Verifies the authentication state of a user and returns the user's details.
@@ -99,6 +101,109 @@ export const signinUser = async (req, res) => {
   } catch (error) {
     console.error("error:", error.message);
     res.status(500).json({ message: error.message });
+  }
+};
+
+const hashResetToken = (token) =>
+  crypto.createHash("sha256").update(token).digest("hex");
+
+export const forgotPassword = async (req, res) => {
+  const email = typeof req.body.email === "string"
+    ? req.body.email.trim().toLowerCase()
+    : "";
+
+  if (!email) {
+    return res.status(400).json({ message: "Email address is required" });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ message: "Enter a valid email address" });
+  }
+
+  try {
+    const escapedEmail = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const user = await User.findOne({
+      email: { $regex: `^${escapedEmail}$`, $options: "i" },
+    });
+    if (user) {
+      const resetToken = crypto.randomBytes(32).toString("hex");
+      const resetPasswordToken = hashResetToken(resetToken);
+      const resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000);
+
+      user.resetPasswordToken = resetPasswordToken;
+      user.resetPasswordExpires = resetPasswordExpires;
+      await user.save();
+
+      try {
+        await sendPasswordResetEmail({
+          email: user.email,
+          username: user.username,
+          resetToken,
+        });
+      } catch (error) {
+        user.resetPasswordToken = undefined;
+        user.resetPasswordExpires = undefined;
+        await user.save();
+        console.error("Password reset email error:", error.message);
+      }
+    }
+
+    return res.status(200).json({
+      message:
+        "If an account exists for that email, a password reset link has been sent.",
+    });
+  } catch (error) {
+    console.error("Forgot password error:", error.message);
+    return res.status(500).json({
+      message: "Unable to process the request. Please try again.",
+    });
+  }
+};
+
+export const resetPassword = async (req, res) => {
+  const { token } = req.params;
+  const { password, confirmPassword } = req.body;
+
+  if (!token || typeof token !== "string") {
+    return res.status(400).json({ message: "Reset token is required" });
+  }
+  if (
+    typeof password !== "string" ||
+    password.length < 6 ||
+    password !== confirmPassword
+  ) {
+    return res.status(400).json({
+      message:
+        "Password must be at least 6 characters and both passwords must match",
+    });
+  }
+
+  try {
+    const resetPasswordToken = hashResetToken(token);
+    const user = await User.findOne({
+      resetPasswordToken,
+      resetPasswordExpires: { $gt: new Date() },
+    }).select("+resetPasswordToken +resetPasswordExpires");
+
+    if (!user) {
+      return res.status(400).json({
+        message: "This reset link is invalid or has expired",
+      });
+    }
+
+    user.password = await bcrypt.hash(password, 10);
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Password reset successfully",
+    });
+  } catch (error) {
+    console.error("Reset password error:", error.message);
+    return res.status(500).json({
+      message: "Unable to reset password. Please try again.",
+    });
   }
 };
 
