@@ -32,25 +32,28 @@ export const signup = async (req, res) => {
     }
     const hashedPasword = await bcrypt.hash(password, 10);
     
-    // Create the default address
-    const initialAddress = {
-      name: username,
-      phone,
-      pincode,
-      locality,
-      address,
-      city,
-      state,
-      addressType: "Home",
-      isDefault: true
-    };
-
-    const new_user = await User.create({
+    const userData = {
       username,
       email,
       password: hashedPasword,
-      addresses: [initialAddress]
-    });
+    };
+
+    // Preserve address creation for existing clients that still submit details.
+    if (phone && pincode && address && city && state) {
+      userData.addresses = [{
+        name: username,
+        phone,
+        pincode,
+        locality,
+        address,
+        city,
+        state,
+        addressType: "Home",
+        isDefault: true,
+      }];
+    }
+
+    const new_user = await User.create(userData);
     console.log("new user:", new_user);
 
     const token = getToken(new_user);
