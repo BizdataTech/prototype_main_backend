@@ -122,6 +122,7 @@ export const populateOrder = async (order) => {
             productId: {
               _id: variant._id,
               product_title: parentWithVariant.product_title,
+              sku: variant.sku,
               price: variant.price,
               sale_price: variant.sale_price,
               stock: variant.stock,
@@ -149,7 +150,8 @@ export const populateOrder = async (order) => {
 export const getOrderById = async (req, res) => {
   try {
     const { id } = req.params;
-    const order = await Order.findOne({ _id: id, userId: req.user._id });
+    const order = await Order.findOne({ _id: id, userId: req.user._id })
+      .populate('userId', 'name email phone');
     
     if (!order) {
       return res.status(404).json({ success: false, message: 'Order not found' });
