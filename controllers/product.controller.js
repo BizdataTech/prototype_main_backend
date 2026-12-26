@@ -95,6 +95,7 @@ export const getProducts = async (req, res) => {
             product_title: product.product_title,
             brand: product.brand ? (product.brand.brand_name || product.brand) : "",
             category: product.category ? (product.category.title || product.category) : "",
+            category_slug: product.category?.slug || "",
             description: product.description,
             variant: {
               _id: firstVariant ? firstVariant._id : product._id,
@@ -125,6 +126,7 @@ export const getProducts = async (req, res) => {
             product_title: product.product_title,
             brand: product.brand ? (product.brand.brand_name || product.brand) : "",
             category: product.category ? (product.category.title || product.category) : "",
+            category_slug: product.category?.slug || "",
             description: product.description,
             variant: {
               _id: firstVariant ? firstVariant._id : product._id,
@@ -162,7 +164,7 @@ export const getProduct = async (req, res) => {
 
     if (mongoose.Types.ObjectId.isValid(id)) {
       parent = await Product.findById(id)
-        .populate("category", "_id title")
+        .populate("category", "_id title slug")
         .populate("brand", "_id brand_name")
         .populate("variantOptions.variantId")
         .populate("attributes.attributeId")
@@ -171,7 +173,7 @@ export const getProduct = async (req, res) => {
 
     if (!parent && mongoose.Types.ObjectId.isValid(id)) {
       parent = await Product.findOne({ "variants._id": id })
-        .populate("category", "_id title")
+        .populate("category", "_id title slug")
         .populate("brand", "_id brand_name")
         .populate("variantOptions.variantId")
         .populate("attributes.attributeId")
@@ -200,6 +202,14 @@ export const getProduct = async (req, res) => {
       });
     }
 
+    const category = parent.category
+      ? {
+          _id: parent.category._id,
+          title: parent.category.title,
+          slug: parent.category.slug || "",
+        }
+      : null;
+
     let clientProduct;
     if (variant) {
       clientProduct = {
@@ -211,11 +221,13 @@ export const getProduct = async (req, res) => {
         images: variant.image?.url
           ? [variant.image.url, ...(parent.images ? parent.images.map(img => img.url).filter(u => u !== variant.image.url) : [])]
           : (parent.images ? parent.images.map(img => img.url) : []),
+        category,
         parent: {
           _id: parent._id,
           product_title: parent.product_title,
           product_type: parent.product_type,
           brand: parent.brand ? (parent.brand.brand_name || parent.brand) : "",
+          category,
           description: parent.description,
           sections,
           variantOptions: parent.variantOptions,
@@ -233,11 +245,13 @@ export const getProduct = async (req, res) => {
         sale_price: repVariant ? repVariant.sale_price : parent.sale_price,
         stock: repVariant ? repVariant.stock : parent.stock,
         images: parent.images ? parent.images.map(img => img.url) : [],
+        category,
         parent: {
           _id: parent._id,
           product_title: parent.product_title,
           product_type: parent.product_type,
           brand: parent.brand ? (parent.brand.brand_name || parent.brand) : "",
+          category,
           description: parent.description,
           sections,
           variantOptions: parent.variantOptions,
