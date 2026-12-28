@@ -209,6 +209,7 @@ export const getProduct = async (req, res) => {
           slug: parent.category.slug || "",
         }
       : null;
+    const currency = process.env.CURRENCY?.trim() || undefined;
 
     let clientProduct;
     if (variant) {
@@ -217,6 +218,7 @@ export const getProduct = async (req, res) => {
         product_title: parent.product_title,
         price: variant.price,
         sale_price: variant.sale_price,
+        ...(currency ? { currency } : {}),
         stock: variant.stock,
         images: variant.image?.url
           ? [variant.image.url, ...(parent.images ? parent.images.map(img => img.url).filter(u => u !== variant.image.url) : [])]
@@ -243,6 +245,7 @@ export const getProduct = async (req, res) => {
         product_title: parent.product_title,
         price: repVariant ? repVariant.price : parent.price,
         sale_price: repVariant ? repVariant.sale_price : parent.sale_price,
+        ...(currency ? { currency } : {}),
         stock: repVariant ? repVariant.stock : parent.stock,
         images: parent.images ? parent.images.map(img => img.url) : [],
         category,
